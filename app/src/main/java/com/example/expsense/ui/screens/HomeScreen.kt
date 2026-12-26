@@ -12,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +39,7 @@ import com.example.expsense.data.Expense
 import com.example.expsense.ui.CategoryMap
 import com.example.expsense.ui.ExpenseViewModel
 import com.example.expsense.ui.TimeFilter
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -51,6 +53,10 @@ fun HomeScreen(
     onNavigateToEdit: (Int) -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
+
     val expenses by viewModel.filteredExpenses.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedCategoryFilter by viewModel.selectedCategoryFilter.collectAsState()
@@ -58,6 +64,7 @@ fun HomeScreen(
     val monthlyBudget by viewModel.monthlyBudget.collectAsState()
     val dailyReminderEnabled by viewModel.dailyReminderEnabled.collectAsState()
 
+    var showQuickAddSheet by remember { mutableStateOf(false) }
     var showBudgetDialog by remember { mutableStateOf(false) }
     var isSearchExpanded by remember { mutableStateOf(false) }
     var previewReceiptPath by remember { mutableStateOf<String?>(null) }
@@ -83,6 +90,29 @@ fun HomeScreen(
             val dateStr = dateFormat.format(Date(expense.date))
             if (dateStr == todayStr) "Today · $dateStr" else dateStr
         }
+    }
+
+    if (showQuickAddSheet) {
+        QuickAddExpenseSheet(
+            viewModel = viewModel,
+            onDismiss = { showQuickAddSheet = false },
+            onSaveSuccess = { savedExpense, _ ->
+                showQuickAddSheet = false
+                coroutineScope.launch {
+                    val isInFilter = viewModel.isExpenseInCurrentFilter(savedExpense)
+                    val message = if (isInFilter) "Transaction saved" else "Saved. Outside the current filters."
+                    if (isInFilter && expenses.isNotEmpty()) {
+                        listState.animateScrollToItem(0)
+                    }
+                    snackbarHostState.showSnackbar(message)
+                }
+            },
+            onSaveError = { errorMsg ->
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(errorMsg)
+                }
+            }
+        )
     }
 
     if (showBudgetDialog) {
@@ -190,6 +220,7 @@ fun HomeScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -236,7 +267,7 @@ fun HomeScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = onNavigateToAdd,
+                onClick = { showQuickAddSheet = true },
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             ) {
@@ -386,6 +417,7 @@ fun HomeScreen(
                     }
                 } else {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 80.dp)

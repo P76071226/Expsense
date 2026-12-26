@@ -244,7 +244,7 @@ class ExpenseViewModel(private val repository: ExpenseRepository) : ViewModel() 
     val avgDailySpend: StateFlow<Double> = combine(
         trendSpendData,
         _timeFilter
-    ) { list, filter ->
+    ) { list, _ ->
         if (list.isEmpty()) 0.0
         else {
             val nonZeroList = list.filter { it.amount > 0 }
@@ -267,6 +267,34 @@ class ExpenseViewModel(private val repository: ExpenseRepository) : ViewModel() 
     fun addExpense(expense: Expense) {
         viewModelScope.launch {
             repository.insertExpense(expense)
+        }
+    }
+
+    suspend fun addExpenseAndGetId(expense: Expense): Long {
+        return repository.insertExpense(expense)
+    }
+
+    fun isExpenseInCurrentFilter(expense: Expense): Boolean {
+        val query = searchQuery.value
+        val catFilter = selectedCategoryFilter.value
+
+        val matchesQuery = query.isBlank() ||
+                expense.description.contains(query, ignoreCase = true) ||
+                expense.category.contains(query, ignoreCase = true)
+        val matchesCategory = catFilter == null || expense.category.equals(catFilter, ignoreCase = true)
+
+        if (!matchesQuery || !matchesCategory) return false
+
+        return when (timeFilter.value) {
+            TimeFilter.ALL_TIME -> true
+            TimeFilter.TODAY -> {
+                val bounds = getTodayBounds()
+                expense.date in bounds.first..bounds.second
+            }
+            TimeFilter.THIS_MONTH -> {
+                val bounds = getSelectedMonthBounds(selectedMonthOffset.value)
+                expense.date in bounds.first..bounds.second
+            }
         }
     }
 

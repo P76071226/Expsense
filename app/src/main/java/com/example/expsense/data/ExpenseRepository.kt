@@ -51,9 +51,10 @@ class ExpenseRepository(
 
     val recentCategories: Flow<List<String>> = expenseDao.getRecentCategories()
 
-    suspend fun insertExpense(expense: Expense) {
-        expenseDao.insertExpense(expense)
+    suspend fun insertExpense(expense: Expense): Long {
+        val id = expenseDao.insertExpense(expense)
         updateWidget()
+        return id
     }
 
     suspend fun updateExpense(expense: Expense) {
